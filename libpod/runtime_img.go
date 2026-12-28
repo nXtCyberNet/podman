@@ -14,6 +14,7 @@ import (
 	"go.podman.io/image/v5/docker/reference"
 	"go.podman.io/podman/v6/libpod/define"
 	"go.podman.io/podman/v6/libpod/events"
+	"go.podman.io/storage"
 )
 
 // Runtime API
@@ -101,6 +102,36 @@ func (r *Runtime) IsExternalContainerCallback(_ context.Context) libimage.IsExte
 		}
 		return false, nil
 	}
+}
+
+// it return all the ids of the image which are used as image volumes
+func (r *Runtime) ImageVolumeImageIDs() ([]string, error) {
+	if !r.valid {
+		return nil, define.ErrRuntimeStopped
+	}
+	ctrs, err := r.state.AllContainers(false)
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]struct{})
+	var ids []string
+	for _, ctr := range ctrs {
+		for _, vol := range ctr.config.ImageVolumes {
+			img, _, err := r.LibimageRuntime().LookupImage(vol.Source, nil)
+			if err != nil {
+				if errors.Is(err, storage.ErrImageUnknown) {
+					continue
+				}
+				return nil, fmt.Errorf("looking up image volume %q for container %s: %w", vol.Source, ctr.ID(), err)
+			}
+			id := img.ID()
+			if _, ok := seen[id]; !ok {
+				seen[id] = struct{}{}
+				ids = append(ids, id)
+			}
+		}
+	}
+	return ids, nil
 }
 
 // newImageBuildCompleteEvent creates a new event based on completion of a built image

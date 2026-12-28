@@ -92,6 +92,16 @@ func (ir *ImageEngine) Prune(ctx context.Context, opts entities.ImagePruneOption
 		pruneOptions.Filters = append(pruneOptions.Filters, "containers=false")
 	}
 
+	// Exclude images mounted into containers via --mount=type=image since
+	// libimage's containers filter only checks a container's rootfs image ID.
+	imageVolumeIDs, err := ir.Libpod.ImageVolumeImageIDs()
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range imageVolumeIDs {
+		pruneOptions.Filters = append(pruneOptions.Filters, "id!="+id)
+	}
+
 	pruneReports := make([]*reports.PruneReport, 0)
 
 	// Now prune all images until we converge.

@@ -727,4 +727,34 @@ var _ = Describe("Podman prune", func() {
 		session.WaitWithDefaultTimeout()
 		Expect(session).Should(ExitCleanly())
 	})
+
+	It("podman image prune --all keeps images used by --mount=type=image", func() {
+		useCustomNetworkDir(podmanTest, tempdir)
+		dataImgName := "localhost/prune-data:latest"
+		podmanTest.BuildImage("FROM scratch\nLABEL prune-mount-repro=yes\n", dataImgName, "false")
+
+		run := podmanTest.Podman([]string{"run", "-d", "--name", "prune-mount-test", "--mount=type=image,source=" + dataImgName + ",destination=/data", BB, "sleep", "600"})
+		run.WaitWithDefaultTimeout()
+		Expect(run).Should(ExitCleanly())
+
+		prune := podmanTest.Podman([]string{"image", "prune", "-af", "--filter", "label=prune-mount-repro=yes"})
+		prune.WaitWithDefaultTimeout()
+		Expect(prune).Should(ExitCleanly())
+
+		exists := podmanTest.Podman([]string{"image", "exists", dataImgName})
+		exists.WaitWithDefaultTimeout()
+		Expect(exists).Should(ExitCleanly())
+
+		rm := podmanTest.Podman([]string{"rm", "-f", "prune-mount-test"})
+		rm.WaitWithDefaultTimeout()
+		Expect(rm).Should(ExitCleanly())
+
+		prune = podmanTest.Podman([]string{"image", "prune", "-af", "--filter", "label=prune-mount-repro=yes"})
+		prune.WaitWithDefaultTimeout()
+		Expect(prune).Should(ExitCleanly())
+
+		exists = podmanTest.Podman([]string{"image", "exists", dataImgName})
+		exists.WaitWithDefaultTimeout()
+		Expect(exists).Should(ExitWithError(1, ""))
+	})
 })
